@@ -53,6 +53,7 @@ const ICONS = {
   trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>',
   alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+  crown: '<path d="M11.56 3.27a.5.5 0 0 1 .88 0l2.95 5.6a1 1 0 0 0 1.52.29l4.27-3.66a.5.5 0 0 1 .82.52l-2.83 10.24a1 1 0 0 1-.96.74H5.79a1 1 0 0 1-.96-.74L2 5.98a.5.5 0 0 1 .82-.52l4.27 3.66a1 1 0 0 0 1.52-.29z"/><path d="M5 21h14"/>',
   dice: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 8h.01"/><path d="M16 16h.01"/><path d="M12 12h.01"/>',
   power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
 };
@@ -216,7 +217,8 @@ async function reloadProfiles() {
 }
 function entryOf(memberId, week) { return state.entries.find((e) => e.member_id === memberId && e.week_start === week); }
 function entriesOf(memberId) { return state.entries.filter((e) => e.member_id === memberId); }
-function members() { return state.profiles.filter((p) => p.role === "membre"); }
+// Everyone who owes quotas: members and co-chefs. Only the founding chef is left out.
+function members() { return state.profiles.filter((p) => !p.is_owner); }
 
 /* ------------------------------------------------------------------ gate */
 
@@ -282,7 +284,7 @@ function shell(active, content) {
       chef ? h("nav", { class: "tabs", "aria-label": "Sections" },
         tabs.map(([id, label]) => h("a", { href: `#/${id}`, "aria-current": active === id ? "page" : null }, label))) : null,
       h("div", { class: "who" },
-        h("span", { class: "role" }, chef ? "Chef" : "Membre"),
+        h("span", { class: "role" }, state.me.is_owner ? "Chef principal" : chef ? "Chef" : "Membre"),
         h("span", { class: "nm-top" }, state.me.display_name),
         h("button", { type: "button", onclick: async () => { if (confirmLeave()) await sb.auth.signOut(); } }, icon("out"), "Sortir"))),
     h("main", { class: "page" }, content));
@@ -618,7 +620,24 @@ function renderMembers(flash) {
     const isMe = p.id === state.me.id;
     const rowErr = h("div", { class: "notice error", hidden: true, style: "grid-column:1/-1" });
     const fail = (e) => { rowErr.replaceChildren(icon("alert"), errorText(e)); rowErr.hidden = false; };
-    const acts = isMe ? [h("span", { class: "hint" }, "C'est toi")] : [
+    const acts = isMe ? [h("span", { class: "hint" }, "C'est toi")] : p.is_owner ? [h("span", { class: "hint" }, "Chef principal")] : [
+      h("button", {
+        class: "btn ghost sm", type: "button",
+        onclick: async (ev) => {
+          const promote = p.role !== "chef";
+          if (!confirm(promote
+            ? `Donner les perms chef à ${p.display_name} ? Il verra tout le gang, pourra corriger, verrouiller les semaines et gérer les membres.`
+            : `Retirer les perms chef à ${p.display_name} ? Il ne verra plus que sa fiche.`)) return;
+          setBusy(ev.currentTarget, true);
+          if (DEMO) p.role = promote ? "chef" : "membre";
+          else {
+            const { error } = await sb.from("profiles").update({ role: promote ? "chef" : "membre" }).eq("id", p.id);
+            if (error) { setBusy(ev.currentTarget, false); return fail(error); }
+            await reloadProfiles();
+          }
+          toast(promote ? `${p.display_name} est chef` : `${p.display_name} redevient membre`); renderMembers();
+        },
+      }, icon("crown"), p.role === "chef" ? "Retirer chef" : "Passer chef"),
       h("button", {
         class: "btn ghost sm", type: "button",
         onclick: async (ev) => {
@@ -650,13 +669,13 @@ function renderMembers(flash) {
     ];
     return h("li", { class: p.active ? "" : "off" },
       h("div", null, h("div", { class: "nm" }, p.display_name),
-        h("div", { class: "meta" }, h("span", null, `@${p.username}`), p.role === "chef" ? h("span", { class: "chef" }, "Chef") : null, p.active ? null : h("span", null, "Accès coupé"))),
+        h("div", { class: "meta" }, h("span", null, `@${p.username}`), p.is_owner ? h("span", { class: "chef" }, "Chef principal") : p.role === "chef" ? h("span", { class: "chef" }, "Chef") : null, p.active ? null : h("span", null, "Accès coupé"))),
       h("div", { class: "acts" }, acts), rowErr);
   }));
 
   const content = h("div", null,
     h("div", { class: "page-head" }, h("div", null, h("h1", { class: "display" }, "Membres"),
-      h("p", null, `${members().length} membre${members().length > 1 ? "s" : ""} dans le gang. Couper l'accès garde ses semaines ; supprimer efface tout.`))),
+      h("p", null, `${members().length} membre${members().length > 1 ? "s" : ""} dans le gang. Un chef voit tout le monde et gère les membres. Couper l'accès garde ses semaines ; supprimer efface tout.`))),
     flash ? h("div", { style: "margin-bottom:24px;max-width:520px" }, credCard(flash.reset ? `Nouveau mot de passe pour ${flash.name}` : `Compte créé pour ${flash.name}`, flash)) : null,
     h("div", { class: "grid-2" }, list, form));
   app.replaceChildren(shell("membres", content));
@@ -751,8 +770,8 @@ function demoData(role) {
   const quotas = { barils: 240, atm: 6, cambriolages: 2, vols: 4, conteneurs: 4, gofast: 3, pochons: 100 };
   const labels = { barils: "Barils radioactifs", atm: "Perçages ATM", cambriolages: "Cambriolages", vols: "Vols de véhicules", conteneurs: "Conteneurs du port", gofast: "Go fast", pochons: "Pochons vendus" };
   state.activities = KEYS.map((k, i) => ({ key: k, label: labels[k], quota: quotas[k], sort: i + 1 }));
-  const chef = { id: "chef", username: "chef", display_name: "Le Chef", role: "chef", active: true };
-  state.profiles = [chef, ...names.map((n, i) => ({ id: `m${i}`, username: n.split(" ")[0].toLowerCase(), display_name: n, role: "membre", active: true }))];
+  const chef = { id: "chef", username: "chef", display_name: "Le Chef", role: "chef", active: true, is_owner: true };
+  state.profiles = [chef, ...names.map((n, i) => ({ id: `m${i}`, username: n.split(" ")[0].toLowerCase(), display_name: n, role: i === 1 ? "chef" : "membre", active: true }))];
   let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   state.entries = [];
   names.forEach((n, i) => {
