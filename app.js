@@ -101,6 +101,12 @@ function evalEntry(e) {
   }
   return { filled: true, hits, progress: sum / KEYS.length, ok: hits === KEYS.length };
 }
+// what a member did above the quota, e.g. ["+60 barils", "+1 ATM"]
+function surplusOf(e) {
+  if (!e) return [];
+  return KEYS.flatMap((k) => { const d = Number(e[k] || 0) - quotaOf(k); return d > 0 ? [`+${d.toLocaleString("fr-FR")} ${(SHORT[k] || k).toLowerCase().replace("atm", "ATM")}`] : []; });
+}
+function hasExtra(e) { return !!e && (surplusOf(e).length > 0 || !!(e.extra || "").trim()); }
 // floor, so a sheet missing one unit never reads 100 %
 function pct(p) { return Math.floor(p * 100 + 1e-9); }
 
@@ -122,7 +128,8 @@ function seasonStats(entries) {
     best = Math.max(best, run); prev = e.week_start;
   }
   const totals = Object.fromEntries(KEYS.map((k) => [k, entries.reduce((s, e) => s + Number(e[k] || 0), 0)]));
-  return { filled, valid, avg, streak, best, totals };
+  const extras = entries.filter(hasExtra).length;
+  return { filled, valid, avg, streak, best, totals, extras };
 }
 
 function stamp(ev, locked) {
@@ -299,6 +306,7 @@ function renderSheet(member, { asChef }) {
   const inWindow = state.week <= cur && state.week >= addWeeks(cur, -2);
   const canEdit = asChef || (inWindow && !locked);
   const values = Object.fromEntries(KEYS.map((k) => [k, entry ? Number(entry[k]) : 0]));
+  let extra = entry?.extra || "";
   const rows = {};
   state.dirty = false;
 
@@ -319,11 +327,41 @@ function renderSheet(member, { asChef }) {
       r.bar.style.width = `${Math.min(v / q, 1) * 100}%`;
       r.delta.replaceChildren(...(met ? [icon("check"), v > q ? `+${v - q}` : "OK"] : [`−${q - v}`]));
     }
+    const plus = surplusOf(values);
+    surplusEl.replaceChildren(...(plus.length
+      ? [h("span", null, "Au-dessus du quota"), ...plus.map((t) => h("b", null, t))]
+      : [h("span", null, "Rien au-dessus du quota pour l'instant.")]));
+    if (plus.length && extraBox.hidden && (canEdit || entry)) openExtra(false);
+    countEl.textContent = `${extra.length} / 500`;
     if (state.dirty) { saveState.className = "state dirty"; saveState.replaceChildren(icon("alert"), "Pas encore enregistré"); }
     else if (entry) { saveState.className = "state"; saveState.replaceChildren(`Enregistré le ${fmtShort.format(new Date(entry.updated_at))} à ${fmtTime.format(new Date(entry.updated_at))}`); }
     else { saveState.className = "state"; saveState.replaceChildren(canEdit ? "Rien d'enregistré pour cette semaine." : "Rien d'enregistré pour cette semaine."); }
     saveBtn.disabled = !canEdit || (!state.dirty && !!entry);
   }
+
+  const surplusEl = h("p", { class: "extra-auto" });
+  const countEl = h("small", { class: "count" });
+  const extraTa = h("textarea", {
+    class: "input extra-ta", rows: "3", maxlength: "500", readonly: !canEdit,
+    placeholder: "ex. 60 barils en plus pour le stock, aidé Soa sur un go fast…",
+    oninput: () => { extra = extraTa.value; state.dirty = true; refresh(); },
+  });
+  extraTa.value = extra;
+  const extraBox = h("section", { class: "extra", hidden: true, "aria-label": "Extra de la semaine" },
+    h("div", { class: "extra-head" },
+      h("h2", { class: "display" }, "Extra"),
+      h("span", { class: "hint" }, asChef ? "Ce que le membre a fait en plus du quota." : "Ce que t'as fait en plus du quota. Le chef le voit.")),
+    surplusEl,
+    h("label", { class: "field" }, h("span", null, "En plus, cette semaine"), extraTa, countEl));
+  const extraBtn = h("button", {
+    class: "btn ghost extra-btn", type: "button", hidden: !canEdit,
+    onclick: () => openExtra(true),
+  }, icon("plus"), "Ajouter un extra");
+  function openExtra(focus) {
+    extraBox.hidden = false; extraBtn.hidden = true;
+    if (focus) extraTa.focus();
+  }
+  if (extra.trim()) { extraBox.hidden = false; extraBtn.hidden = true; }
 
   const tape = h("ol", { class: "tape" }, state.activities.map((a) => {
     const k = a.key;
@@ -353,7 +391,7 @@ function renderSheet(member, { asChef }) {
   saveBtn.addEventListener("click", async () => {
     setBusy(saveBtn, true);
     try {
-      const row = { member_id: member.id, week_start: state.week, ...values };
+      const row = { member_id: member.id, week_start: state.week, ...values, extra: extra.trim().slice(0, 500) };
       const { error } = await sb.from("entries").upsert(row, { onConflict: "member_id,week_start" });
       if (error) throw error;
       await reloadEntries();
@@ -390,6 +428,7 @@ function renderSheet(member, { asChef }) {
         h("div", null, h("dt", null, "Progression moyenne"), h("dd", null, s.avg == null ? "—" : `${pct(s.avg)} %`)),
         h("div", null, h("dt", null, "Série en cours"), h("dd", null, `${s.streak} sem.`)),
         h("div", null, h("dt", null, "Meilleure série"), h("dd", null, `${s.best} sem.`)),
+        h("div", null, h("dt", null, "Semaines avec extra"), h("dd", null, `${s.extras}`)),
         h("div", null, h("dt", null, "Barils livrés"), h("dd", null, s.totals.barils.toLocaleString("fr-FR"))),
         h("div", null, h("dt", null, "Pochons vendus"), h("dd", null, s.totals.pochons.toLocaleString("fr-FR"))))),
     h("section", null,
@@ -418,6 +457,7 @@ function renderSheet(member, { asChef }) {
       weekbar(rerender)),
     h("div", { class: "sheet" },
       h("section", null, head, tape,
+        extraBtn, extraBox,
         lockNote, alertBox,
         h("div", { class: "savebar" }, saveState, h("div", { class: "actions" }, lockBtn, saveBtn))),
       side));
@@ -457,6 +497,7 @@ function renderWeek() {
       h("th", { scope: "col" }, "Membre"),
       state.activities.map((a) => h("th", { scope: "col", title: a.label }, SHORT[a.key] || a.label, h("small", null, a.quota))),
       h("th", { scope: "col" }, "Progression"),
+      h("th", { scope: "col", style: "text-align:left" }, "Extra"),
       h("th", { scope: "col", style: "text-align:left" }, "Statut"),
       h("th", { scope: "col" }, h("span", { class: "sr" }, "Verrou")))),
     h("tbody", null, rowsData.map(({ m, e, ev }) => {
@@ -482,6 +523,9 @@ function renderWeek() {
         h("td", { class: "prog" }, ev.filled
           ? h("div", { class: "mini" }, h("span", { class: "track" }, h("i", { class: ev.ok ? "full" : "", style: `width:${pct(ev.progress)}%` })), h("span", null, `${pct(ev.progress)}%`))
           : h("span", { style: "color:var(--muted);font-weight:500" }, "—")),
+        h("td", { class: "ex" }, hasExtra(e)
+          ? h("span", { class: "chip-extra", title: [surplusOf(e).join(" · "), (e.extra || "").trim()].filter(Boolean).join("\n") }, icon("plus"), "Extra")
+          : null),
         h("td", { class: "st" }, stamp(ev, false)),
         h("td", { class: "lk" }, lockBtn));
     })));
@@ -513,7 +557,7 @@ function renderRanking() {
         h("p", null, "Trié par progression moyenne sur toutes les semaines remplies, puis par semaines validées."))),
     list.length ? h("ol", { class: "rank" }, list.map(({ m, s }, i) => h("li", { class: s.filled ? "" : "none" },
       h("span", { class: "n" }, pad(i + 1)),
-      h("span", { class: "who-r" }, h("a", { href: `#/membre/${m.id}` }, m.display_name), h("small", null, s.filled ? `${s.filled} semaine${s.filled > 1 ? "s" : ""} remplie${s.filled > 1 ? "s" : ""}` : "Rien rempli")),
+      h("span", { class: "who-r" }, h("a", { href: `#/membre/${m.id}` }, m.display_name), h("small", null, s.filled ? `${s.filled} semaine${s.filled > 1 ? "s" : ""} remplie${s.filled > 1 ? "s" : ""}${s.extras ? ` · ${s.extras} avec extra` : ""}` : "Rien rempli")),
       h("div", { class: "mini" }, h("span", { class: "track" }, h("i", { class: s.avg >= 1 ? "full" : "", style: `width:${pct(s.avg || 0)}%` })), h("span", { style: "font-weight:700" }, s.avg == null ? "—" : `${pct(s.avg)}%`)),
       h("span", { class: "num valid" }, h("b", null, `${s.valid}`), h("small", null, "validées")),
       h("span", { class: "num serie" }, h("b", null, `${s.streak} sem.`), h("small", null, "série")))))
@@ -716,6 +760,7 @@ function demoData(role) {
       if (w === 0 && i % 4 === 3) continue;
       const e = { member_id: `m${i}`, week_start: addWeeks(thisWeek(), -w), locked: w > 1, updated_at: new Date().toISOString() };
       for (const k of KEYS) e[k] = Math.max(0, Math.round(quotas[k] * (0.55 + rnd() * 0.7)));
+      e.extra = (i + w) % 5 === 0 ? "Aidé sur un go fast en plus, 2 caisses d'armes livrées au QG." : "";
       state.entries.push(e);
     }
   });

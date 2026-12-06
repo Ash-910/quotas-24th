@@ -402,3 +402,17 @@ table.board { width: 100%; border-collapse: collapse; min-width: 980px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* extra: what a member did above the quota */
+.extra-btn { margin-top: 18px; }
+.extra { margin-top: 22px; padding: 18px 20px 20px; background: var(--panel); border-top: 2px solid var(--ink); }
+.extra-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.extra-head h2 { font-size: var(--t-lg); margin: 0; }
+.extra-auto { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 14px; font-size: var(--t-sm); color: var(--muted); }
+.extra-auto b { color: var(--ink); background: var(--paper); border: 1px solid var(--line-strong); padding: 3px 8px; font-weight: 750; }
+.extra .field { margin: 0; }
+.extra-ta { resize: vertical; min-height: 84px; font: inherit; line-height: 1.45; }
+.extra .count { display: block; text-align: right; color: var(--muted); font-size: var(--t-xs); margin-top: 6px; }
+.chip-extra { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 6px; background: var(--ink); color: var(--paper); font-size: var(--t-xs); font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; cursor: help; }
+.chip-extra .svg { width: 12px; height: 12px; color: var(--orange); }
+.board td.ex { text-align: left; }
