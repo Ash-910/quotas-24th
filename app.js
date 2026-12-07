@@ -621,8 +621,8 @@ function proofSection(member, week, { canEdit, asChef }) {
       h("h2", { class: "display" }, "Preuves"),
       countEl),
     h("p", { class: "hint", style: "margin:0 0 14px" }, asChef
-      ? "Les captures d'écran envoyées par le membre pour cette semaine."
-      : `Tes captures d'écran de la semaine (barils livrés, ATM, go fast…).${member.role === "chef" ? "" : " Le chef les voit."}`),
+      ? "Les captures d'écran envoyées par le membre pour cette semaine. Elles sont effacées le lundi matin suivant."
+      : `Tes captures d'écran de la semaine (barils livrés, ATM, go fast…).${member.role === "chef" ? "" : " Le chef les voit."} Elles sont effacées chaque lundi matin, au renouvellement.`),
     canEdit ? h("div", { class: "proof-tools" },
       h("label", { class: "field" }, h("span", null, "C'est pour"), actSel),
       addBtn, fileIn,
@@ -716,7 +716,7 @@ function renderWeek() {
 
   const content = h("div", null,
     h("div", { class: "page-head" },
-      h("div", null, h("h1", { class: "display" }, "Toute la semaine"), h("p", null, "Clique sur un membre pour ouvrir sa fiche et corriger.")),
+      h("div", null, h("h1", { class: "display" }, "Toute la semaine"), h("p", null, "Clique sur un membre pour ouvrir sa fiche et corriger. Les preuves sont effacées chaque lundi matin : vérifie-les avant.")),
       weekbar(renderWeek)),
     h("div", { class: "summary" },
       h("div", null, h("b", null, `${valid}/${ms.length}`), h("span", null, "validés")),
