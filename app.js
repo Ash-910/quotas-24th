@@ -1,5 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { SUPABASE_URL, SUPABASE_KEY, EMAIL_DOMAIN, GANG_TAG, GANG_NAME, GANG_LOGO, GATE_IMAGE, GANG_MOTTO } from "./config.js?v=5";
+import { SUPABASE_URL, SUPABASE_KEY, EMAIL_DOMAIN, GANG_TAG, GANG_NAME, GANG_LOGO, GATE_IMAGE, GANG_MOTTO } from "./config.js?v=8";
 document.title = `${GANG_TAG} ${GANG_NAME} · Quotas`;
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -328,15 +328,23 @@ async function renderGate() {
 
   const bill = state.activities.length ? state.activities : null;
   app.replaceChildren(h("main", { class: "gate" },
-    h("section", { class: GATE_IMAGE ? "gate-side has-art" : "gate-side", "aria-label": "Quotas" },
-      h("div", { class: "gate-mark" }, emblem("emblem"), h("span", null, "Quotas de la semaine", h("small", null, "Accès réservé au gang"))),
-      GATE_IMAGE
-        ? h("div", { class: "gate-art" }, h("h1", { class: "sr" }, `${GANG_TAG} ${GANG_NAME}`), h("img", { src: GATE_IMAGE, alt: `Logo ${GANG_TAG} ${GANG_NAME}`, decoding: "async" }))
-        : h("h1", { class: "display gate-title" }, GANG_TAG, h("br"), h("span", null, GANG_NAME), GANG_MOTTO ? h("small", { class: "motto" }, GANG_MOTTO) : null),
-      h("div", { class: "gate-foot" },
-        resetChip(),
-        h("p", null, "Chacun voit sa fiche, rien que la sienne. Le chef voit tout le monde, corrige et verrouille les semaines terminées."),
-        bill ? h("dl", { class: "gate-bill" }, bill.map((a) => h("div", null, h("dt", null, a.label), h("dd", null, a.quota)))) : null)),
+    GATE_IMAGE
+      // the artwork sits whole in the middle, its edges faded into the black side
+      ? h("section", { class: "gate-side has-art", "aria-label": "Quotas" },
+        h("div", { class: "gate-mark" }, h("span", null, "Quotas de la semaine", h("small", null, "Accès réservé au gang"))),
+        h("div", { class: "gate-art" },
+          h("h1", { class: "sr" }, `${GANG_TAG} ${GANG_NAME}`),
+          h("img", { src: GATE_IMAGE, alt: `Logo ${GANG_TAG} ${GANG_NAME}`, decoding: "async", fetchpriority: "high" })),
+        h("div", { class: "gate-foot" },
+          resetChip(),
+          h("p", null, "Chacun voit sa fiche, rien que la sienne. Le chef voit tout le monde, corrige et verrouille les semaines terminées.")))
+      : h("section", { class: "gate-side", "aria-label": "Quotas" },
+        h("div", { class: "gate-mark" }, emblem("emblem"), h("span", null, "Quotas de la semaine", h("small", null, "Accès réservé au gang"))),
+        h("h1", { class: "display gate-title" }, GANG_TAG, h("br"), h("span", null, GANG_NAME), GANG_MOTTO ? h("small", { class: "motto" }, GANG_MOTTO) : null),
+        h("div", { class: "gate-foot" },
+          resetChip(),
+          h("p", null, "Chacun voit sa fiche, rien que la sienne. Le chef voit tout le monde, corrige et verrouille les semaines terminées."),
+          bill ? h("dl", { class: "gate-bill" }, bill.map((a) => h("div", null, h("dt", null, a.label), h("dd", null, a.quota)))) : null)),
     h("section", { class: "gate-form" }, themeButton("theme-btn gate-theme"), form)));
   user.focus();
 }

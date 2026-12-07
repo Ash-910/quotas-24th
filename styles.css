@@ -170,8 +170,6 @@ html { scrollbar-color: var(--line-strong) transparent; }
 }
 .gate-mark { display: flex; align-items: center; gap: 14px; font-weight: 700; letter-spacing: 0.04em; font-size: var(--t-sm); text-transform: uppercase; }
 .gate-mark small { display: block; margin-top: 3px; color: var(--bar-muted); font-weight: 600; letter-spacing: 0.06em; font-size: var(--t-xs); }
-.gate-art { display: grid; place-items: center; min-height: 0; flex: 1; }
-.gate-art img { display: block; width: 100%; max-width: min(540px, 56vh); aspect-ratio: 1; object-fit: cover; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); }
 .gate-title .motto { display: block; margin-top: 18px; font-size: var(--t-sm); font-stretch: 100%; font-weight: 700; letter-spacing: 0.32em; color: var(--bar-muted); line-height: 1.2; }
 .gate-foot { display: grid; gap: 18px; }
 .gate-foot p { margin: 0; color: var(--bar-muted); max-width: 42ch; }
@@ -403,8 +401,7 @@ table.board { width: 100%; border-collapse: collapse; min-width: 980px; }
 @media (max-width: 860px) {
   .gate { grid-template-columns: 1fr; }
   .gate-side { min-height: 42vh; padding: 28px 22px; }
-  .gate-art img { max-width: min(260px, 70vw); }
-  .gate-form { padding: 32px 22px 48px; }
+    .gate-form { padding: 32px 22px 48px; }
   .tabs a { padding: 0 8px; font-size: var(--t-xs); }
   .who .nm-top { display: none; }
 }
@@ -583,4 +580,22 @@ table.board { width: 100%; border-collapse: collapse; min-width: 980px; }
   .podium .place { grid-row: span 2; font-size: var(--t-xl); }
   .podium .avg { grid-row: span 2; font-size: 2rem; }
   .podium .nm { font-size: 1.35rem; }
+}
+
+/* login side with the gang artwork: whole image, edges faded into the black so there is no box */
+.gate-side.has-art { background: #060606; }
+.gate-art { flex: 1; min-height: 0; display: grid; place-items: center; }
+.gate-art img {
+  display: block; width: 100%; height: auto; aspect-ratio: 1;
+  max-width: min(640px, calc(100vh - 330px));
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%), linear-gradient(180deg, transparent 0, #000 9%, #000 88%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%), linear-gradient(180deg, transparent 0, #000 9%, #000 88%, transparent 100%);
+  mask-composite: intersect;
+}
+.gate-side.has-art .gate-foot p { color: #b9b8b2; }
+@media (max-width: 860px) {
+  .gate-side.has-art { min-height: 0; gap: 14px; padding-bottom: 24px; }
+  .gate-art img { max-width: min(340px, 100%); }
+  .gate-side.has-art .gate-foot p { display: none; }
 }
