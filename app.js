@@ -1,5 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { SUPABASE_URL, SUPABASE_KEY, EMAIL_DOMAIN, GANG_TAG, GANG_NAME } from "./config.js";
+import { SUPABASE_URL, SUPABASE_KEY, EMAIL_DOMAIN, GANG_TAG, GANG_NAME, GANG_LOGO, GATE_IMAGE, GANG_MOTTO } from "./config.js?v=4";
 document.title = `${GANG_TAG} ${GANG_NAME} · Quotas`;
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -58,6 +58,14 @@ const ICONS = {
   dice: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 8h.01"/><path d="M16 16h.01"/><path d="M12 12h.01"/>',
   image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  calendar: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
+  user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  sliders: '<path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/>',
   power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
 };
 function icon(name) {
@@ -162,6 +170,54 @@ function errorText(e) {
 }
 
 function setBusy(btn, busy) { btn.disabled = busy; btn.classList.toggle("loading", busy); }
+
+/* theme: dark by default, remembered per device */
+function theme() { return document.documentElement.dataset.theme === "light" ? "light" : "dark"; }
+function themeButton(cls) {
+  const b = h("button", { type: "button", class: cls });
+  const paint = () => {
+    const dark = theme() === "dark";
+    b.replaceChildren(icon(dark ? "sun" : "moon"));
+    b.setAttribute("aria-label", dark ? "Passer en mode clair" : "Passer en mode sombre");
+    b.title = dark ? "Mode clair" : "Mode sombre";
+  };
+  b.addEventListener("click", () => {
+    const next = theme() === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("theme", next); } catch { /* private mode */ }
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", next === "dark" ? "#0b0b0b" : "#0e0e0e");
+    paint();
+  });
+  paint();
+  return b;
+}
+
+/* gang mark: the logo from config.js, or the tag's number set as a badge */
+function emblem(cls = "emblem") {
+  if (GANG_LOGO) return h("img", { class: `${cls} logo`, src: GANG_LOGO, alt: "" });
+  return h("span", { class: cls, "aria-hidden": "true" }, (GANG_TAG.match(/\d+/) || [GANG_TAG.slice(0, 2)])[0]);
+}
+
+/* countdown to Monday 00:00, when the new week starts */
+let resetTimer;
+function resetText() {
+  const ms = fromISO(addWeeks(thisWeek(), 1)) - Date.now();
+  const m = Math.max(0, Math.floor(ms / 60000));
+  const d = Math.floor(m / 1440), hh = Math.floor((m % 1440) / 60), mm = m % 60;
+  return { text: d ? `${d} j ${hh} h` : hh ? `${hh} h ${pad(mm)}` : `${mm} min`, soon: ms < 864e5 };
+}
+function resetChip() {
+  const el = h("span", { class: "reset" });
+  const paint = () => {
+    const r = resetText();
+    el.className = r.soon ? "reset soon" : "reset";
+    el.replaceChildren(icon("clock"), h("span", { class: "lbl" }, "Renouvellement dans"), h("span", { class: "lbl-s" }, "Renouv. dans"), h("b", null, r.text));
+  };
+  paint();
+  clearInterval(resetTimer);
+  resetTimer = setInterval(() => { if (!el.isConnected) return clearInterval(resetTimer); paint(); }, 30000);
+  return el;
+}
 
 async function adminCall(action, payload) {
   const { data: { session } } = await sb.auth.getSession();
@@ -272,13 +328,16 @@ async function renderGate() {
 
   const bill = state.activities.length ? state.activities : null;
   app.replaceChildren(h("main", { class: "gate" },
-    h("section", { class: "gate-side", "aria-label": "Quotas" },
-      h("div", { class: "gate-mark" }, h("i"), "Quotas de la semaine · accès réservé"),
-      h("h1", { class: "display gate-title" }, GANG_TAG, h("br"), h("span", null, GANG_NAME)),
-      h("p", { style: "margin:0;color:var(--on-ink-muted);max-width:42ch" },
-        "Chacun voit sa fiche, rien que la sienne. Le chef voit tout le monde, corrige et verrouille les semaines terminées."),
-      bill ? h("dl", { class: "gate-bill" }, bill.map((a) => h("div", null, h("dt", null, a.label), h("dd", null, a.quota)))) : null),
-    h("section", { class: "gate-form" }, form)));
+    h("section", { class: GATE_IMAGE ? "gate-side has-art" : "gate-side", "aria-label": "Quotas" },
+      h("div", { class: "gate-mark" }, emblem("emblem"), h("span", null, "Quotas de la semaine", h("small", null, "Accès réservé au gang"))),
+      GATE_IMAGE
+        ? h("div", { class: "gate-art" }, h("h1", { class: "sr" }, `${GANG_TAG} ${GANG_NAME}`), h("img", { src: GATE_IMAGE, alt: `Logo ${GANG_TAG} ${GANG_NAME}`, decoding: "async" }))
+        : h("h1", { class: "display gate-title" }, GANG_TAG, h("br"), h("span", null, GANG_NAME), GANG_MOTTO ? h("small", { class: "motto" }, GANG_MOTTO) : null),
+      h("div", { class: "gate-foot" },
+        resetChip(),
+        h("p", null, "Chacun voit sa fiche, rien que la sienne. Le chef voit tout le monde, corrige et verrouille les semaines terminées."),
+        bill ? h("dl", { class: "gate-bill" }, bill.map((a) => h("div", null, h("dt", null, a.label), h("dd", null, a.quota)))) : null)),
+    h("section", { class: "gate-form" }, themeButton("theme-btn gate-theme"), form)));
   user.focus();
 }
 
@@ -286,15 +345,17 @@ async function renderGate() {
 
 function shell(active, content) {
   const chef = state.me.role === "chef";
-  const tabs = chef ? [["semaine", "Semaine"], ["moi", "Ma fiche"], ["classement", "Classement"], ["membres", "Membres"], ["quotas", "Quotas"]] : [];
+  const tabs = chef ? [["semaine", "Semaine", "calendar"], ["moi", "Ma fiche", "user"], ["classement", "Classement", "trophy"], ["membres", "Membres", "users"], ["quotas", "Quotas", "sliders"]] : [];
+  document.body.classList.toggle("has-nav", chef);
   return h("div", null,
     h("header", { class: "topbar" },
-      h("a", { class: "brand", href: chef ? "#/semaine" : "#/" }, h("i"), h("b", null, GANG_TAG, h("span", null, GANG_NAME))),
+      h("a", { class: "brand", href: chef ? "#/semaine" : "#/" }, emblem("emblem sm"), h("b", null, GANG_TAG, h("span", null, GANG_NAME))),
       chef ? h("nav", { class: "tabs", "aria-label": "Sections" },
-        tabs.map(([id, label]) => h("a", { href: `#/${id}`, "aria-current": active === id ? "page" : null }, label))) : null,
+        tabs.map(([id, label, ic]) => h("a", { href: `#/${id}`, "aria-current": active === id ? "page" : null }, icon(ic), h("span", null, label)))) : null,
       h("div", { class: "who" },
         h("span", { class: "role" }, state.me.is_owner ? "Chef principal" : chef ? "Chef" : "Membre"),
         h("span", { class: "nm-top" }, state.me.display_name),
+        themeButton("theme-btn"),
         h("button", { type: "button", onclick: async () => { if (confirmLeave()) await sb.auth.signOut(); } }, icon("out"), "Sortir"))),
     h("main", { class: "page" }, content));
 }
@@ -304,7 +365,7 @@ function weekbar(onChange, { maxWeek = thisWeek() } = {}) {
   const prev = h("button", { class: "icon-btn", type: "button", "aria-label": "Semaine précédente", onclick: () => { if (confirmLeave()) { state.week = addWeeks(state.week, -1); onChange(); } } }, icon("left"));
   const next = h("button", { class: "icon-btn", type: "button", "aria-label": "Semaine suivante", disabled: state.week >= maxWeek, onclick: () => { if (confirmLeave()) { state.week = addWeeks(state.week, 1); onChange(); } } }, icon("right"));
   return h("div", { class: "weekbar" }, prev,
-    h("div", { class: "wk" }, h("b", null, weekTitle(state.week)), h("small", { class: note.now ? "now" : "" }, note.text)), next);
+    h("div", { class: "wk" }, h("b", null, weekTitle(state.week)), note.now ? h("small", { class: "now" }, resetChip()) : h("small", null, note.text)), next);
 }
 
 /* ------------------------------------------------------------------ sheet (member view + chef detail) */
@@ -435,8 +496,8 @@ function renderSheet(member, { asChef, own = false }) {
     h("section", null,
       h("h2", { class: "display" }, "Saison"),
       h("dl", { class: "facts" },
-        h("div", null, h("dt", null, "Semaines validées"), h("dd", null, `${s.valid} / ${s.filled}`)),
-        h("div", null, h("dt", null, "Progression moyenne"), h("dd", null, s.avg == null ? "—" : `${pct(s.avg)} %`)),
+        h("div", null, h("dt", null, "Moyenne par semaine"), h("dd", null, s.avg == null ? "—" : `${pct(s.avg)} %`)),
+        h("div", null, h("dt", null, "Semaines à 100 %"), h("dd", null, s.filled ? `${s.valid} sur ${s.filled}` : "—")),
         h("div", null, h("dt", null, "Série en cours"), h("dd", null, `${s.streak} sem.`)),
         h("div", null, h("dt", null, "Meilleure série"), h("dd", null, `${s.best} sem.`)),
         h("div", null, h("dt", null, "Semaines avec extra"), h("dd", null, `${s.extras}`)),
@@ -714,6 +775,27 @@ function renderWeek() {
         h("td", { class: "lk" }, lockBtn));
     })));
 
+  const mvp = [...filled].sort((a, b) => (b.ev.progress - a.ev.progress) || (surplusOf(b.e).length - surplusOf(a.e).length) || a.m.display_name.localeCompare(b.m.display_name))[0];
+  const mvpBand = mvp ? h("a", { class: "mvp", href: `#/membre/${mvp.m.id}` },
+    icon("trophy"),
+    h("span", { class: "k" }, "MVP de la semaine"),
+    h("b", null, mvp.m.display_name),
+    h("span", { class: "v" }, `${pct(mvp.ev.progress)} %`, surplusOf(mvp.e).length ? ` · ${surplusOf(mvp.e).slice(0, 2).join(" · ")}` : "")) : null;
+
+  const cards = h("ul", { class: "board-cards" }, rowsData.map(({ m, e, ev }) => {
+    const missing = e ? KEYS.filter((k) => Number(e[k]) < quotaOf(k)).map((k) => `${SHORT[k]} −${(quotaOf(k) - Number(e[k])).toLocaleString("fr-FR")}`) : [];
+    const n = proofsOf(m.id, state.week).length;
+    return h("li", { class: ev.filled ? "" : "nothing" },
+      h("a", { href: `#/membre/${m.id}` },
+        h("span", { class: "nm" }, m.display_name),
+        h("span", { class: "pc" }, ev.filled ? `${pct(ev.progress)}` : "—", ev.filled ? h("small", null, "%") : null),
+        h("span", { class: "track" }, h("i", { class: ev.ok ? "full" : "", style: `width:${pct(ev.progress)}%` })),
+        h("span", { class: "row" }, stamp(ev, !!e?.locked),
+          hasExtra(e) ? h("span", { class: "chip-extra" }, icon("plus"), "Extra") : null,
+          n ? h("span", { class: "chip-proof" }, icon("image"), n) : null),
+        missing.length ? h("span", { class: "miss" }, "Manque : ", missing.join(" · ")) : null));
+  }));
+
   const content = h("div", null,
     h("div", { class: "page-head" },
       h("div", null, h("h1", { class: "display" }, "Toute la semaine"), h("p", null, "Clique sur un membre pour ouvrir sa fiche et corriger. Les preuves sont effacées chaque lundi matin : vérifie-les avant.")),
@@ -724,8 +806,9 @@ function renderWeek() {
       h("div", { class: none ? "warn" : "" }, h("b", null, none), h("span", null, "rien rempli")),
       h("div", null, h("b", null, gang == null ? "—" : `${pct(gang)}%`), h("span", null, "progression du gang")),
       h("div", { class: "tools" }, lockAll)),
+    mvpBand,
     err,
-    ms.length ? h("div", { class: "board-wrap" }, table)
+    ms.length ? h("div", null, h("div", { class: "board-wrap" }, table), cards)
       : h("p", { class: "empty-state" }, h("b", null, "Aucun membre pour l'instant. "), "Va dans ", h("a", { href: "#/membres" }, "Membres"), " pour créer les comptes du gang."));
   app.replaceChildren(shell("semaine", content));
 }
@@ -735,17 +818,27 @@ function renderWeek() {
 function renderRanking() {
   const list = members().filter((m) => m.active).map((m) => ({ m, s: seasonStats(entriesOf(m.id)) }));
   list.sort((a, b) => ((b.s.avg ?? -1) - (a.s.avg ?? -1)) || (b.s.valid - a.s.valid) || a.m.display_name.localeCompare(b.m.display_name));
+  const top = list.filter((x) => x.s.filled).slice(0, 3);
+  const podium = top.length === 3 ? h("ol", { class: "podium", "aria-label": "Podium" },
+    top.map(({ m, s }, i) => h("li", { class: `p${i + 1}` },
+      h("span", { class: "place" }, i === 0 ? icon("trophy") : null, `${i + 1}`, h("sup", null, i ? "e" : "er")),
+      h("a", { class: "nm", href: `#/membre/${m.id}` }, m.display_name),
+      h("span", { class: "avg" }, `${pct(s.avg)}`, h("small", null, "%")),
+      h("span", { class: "sub" }, `${s.valid} sem. à 100 % · série ${s.streak}`)))) : null;
+  const rest = podium ? list.slice(3) : list;
+  const offset = podium ? 3 : 0;
   const content = h("div", null,
     h("div", { class: "page-head" },
       h("div", null, h("h1", { class: "display" }, "Classement de la saison"),
-        h("p", null, "Trié par progression moyenne sur toutes les semaines remplies, puis par semaines validées."))),
-    list.length ? h("ol", { class: "rank" }, list.map(({ m, s }, i) => h("li", { class: s.filled ? "" : "none" },
+        h("p", null, "Trié par moyenne sur toutes les semaines remplies, puis par semaines à 100 %."))),
+    podium,
+    rest.length ? h("ol", { class: "rank", start: offset + 1 }, rest.map(({ m, s }, j) => { const i = j + offset; return h("li", { class: s.filled ? "" : "none" },
       h("span", { class: "n" }, pad(i + 1)),
       h("span", { class: "who-r" }, h("a", { href: `#/membre/${m.id}` }, m.display_name), h("small", null, s.filled ? `${s.filled} semaine${s.filled > 1 ? "s" : ""} remplie${s.filled > 1 ? "s" : ""}${s.extras ? ` · ${s.extras} avec extra` : ""}` : "Rien rempli")),
       h("div", { class: "mini" }, h("span", { class: "track" }, h("i", { class: s.avg >= 1 ? "full" : "", style: `width:${pct(s.avg || 0)}%` })), h("span", { style: "font-weight:700" }, s.avg == null ? "—" : `${pct(s.avg)}%`)),
-      h("span", { class: "num valid" }, h("b", null, `${s.valid}`), h("small", null, "validées")),
-      h("span", { class: "num serie" }, h("b", null, `${s.streak} sem.`), h("small", null, "série")))))
-      : h("p", { class: "empty-state" }, "Pas encore de membres."));
+      h("span", { class: "num valid" }, h("b", null, `${s.valid}`), h("small", null, "sem. à 100 %")),
+      h("span", { class: "num serie" }, h("b", null, `${s.streak} sem.`), h("small", null, "série"))); }))
+      : podium ? null : h("p", { class: "empty-state" }, "Pas encore de membres."));
   app.replaceChildren(shell("classement", content));
 }
 
@@ -793,7 +886,7 @@ function renderMembers(flash) {
     h("span", null, "Pseudo : ", h("b", { class: "secret" }, f.username)),
     h("span", null, "Mot de passe : ", h("b", { class: "secret" }, f.pw)),
     h("div", null, h("button", {
-      class: "btn sm", type: "button", style: "background:var(--orange);border-color:var(--orange);color:var(--ink)",
+      class: "btn sm", type: "button", style: "background:var(--orange);border-color:var(--orange);color:var(--on-orange)",
       onclick: async () => { await navigator.clipboard.writeText(`Pseudo : ${f.username}\nMot de passe : ${f.pw}\nSite : ${location.origin}${location.pathname}`); toast("Copié"); },
     }, icon("copy"), "Copier pour l'envoyer")),
     h("small", { style: "color:var(--on-ink-muted)" }, "Ce mot de passe ne sera plus affiché. Copie-le maintenant."));
