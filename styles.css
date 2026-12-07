@@ -416,3 +416,50 @@ table.board { width: 100%; border-collapse: collapse; min-width: 980px; }
 .chip-extra { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 6px; background: var(--ink); color: var(--paper); font-size: var(--t-xs); font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; cursor: help; }
 .chip-extra .svg { width: 12px; height: 12px; color: var(--orange); }
 .board td.ex { text-align: left; }
+
+/* proofs: screenshots attached to a week */
+.proofs { margin-top: 22px; padding: 18px 20px 20px; background: var(--panel); border-top: 2px solid var(--ink); transition: box-shadow 160ms var(--ease); }
+.proofs.drag { box-shadow: inset 0 0 0 2px var(--orange); }
+.proofs .extra-head { margin-bottom: 4px; }
+.proof-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin-bottom: 14px; }
+.proof-tools .field { margin: 0; }
+.proof-tools select.input { width: auto; min-width: 180px; height: 44px; }
+.proof-tools .btn { min-height: 44px; }
+.proof-tools .drop-hint { align-self: center; }
+.proof-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.proof-grid li.none { grid-column: 1 / -1; color: var(--muted); font-size: var(--t-sm); padding: 6px 0; }
+.proof-grid li.up { aspect-ratio: 16 / 10; display: flex; align-items: center; justify-content: center; gap: 8px; border: 1px dashed var(--line-strong); background: var(--paper); color: var(--muted); font-size: var(--t-sm); font-weight: 600; }
+.proof-grid button { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; padding: 0; border: 1px solid var(--ink); background: var(--ink); overflow: hidden; cursor: zoom-in; }
+.proof-grid button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+.proof-grid img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 320ms var(--ease); }
+.proof-grid button:hover img { transform: scale(1.03); }
+.proof-grid .tag { position: absolute; left: 0; bottom: 0; padding: 3px 7px; background: var(--ink); color: var(--paper); font-size: var(--t-xs); font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
+.proof-grid .tag.act { background: var(--orange); color: var(--ink); }
+.spin { width: 14px; height: 14px; border: 2px solid var(--line-strong); border-top-color: var(--ink); border-radius: 50%; animation: proof-spin 700ms linear infinite; }
+@keyframes proof-spin { to { transform: rotate(360deg); } }
+
+.chip-proof { display: inline-flex; align-items: center; gap: 5px; font-weight: 800; }
+.chip-proof .svg { width: 15px; height: 15px; color: var(--orange-ink); }
+.board td.pv .none { color: var(--muted); font-weight: 500; }
+
+.lightbox { border: 0; padding: 0; margin: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; background: rgba(14, 14, 14, 0.96); color: var(--paper); }
+.lightbox::backdrop { background: rgba(14, 14, 14, 0.7); }
+.lb { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+.lb-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; padding: 10px 16px; border-bottom: 1px solid var(--ink-3); font-size: var(--t-sm); }
+.lb-top b { font-weight: 800; }
+.lb-top > span { color: var(--on-ink-muted); }
+.lb-top .sp { margin-left: auto; display: flex; gap: 8px; }
+.lb-stage { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; align-items: center; justify-items: center; min-height: 0; padding: 12px 0; }
+.lb-stage img { max-width: 100%; max-height: calc(100vh - 90px); object-fit: contain; display: block; }
+.lb-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; min-width: 36px; padding: 0 10px; background: none; border: 1px solid var(--ink-3); border-radius: var(--r); color: var(--paper); font-size: var(--t-sm); text-decoration: none; cursor: pointer; }
+.lb-btn:hover { border-color: var(--on-ink-muted); }
+.lb-btn.danger { color: var(--orange); }
+.lb-btn.nav { height: 48px; width: 48px; }
+@media (max-width: 640px) {
+  .lb-stage { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+  .lb-btn.nav { width: 38px; height: 38px; }
+  .proof-tools .drop-hint { display: none; }
+  .proof-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .proof-grid img, .spin { transition: none; animation: none; } }
+.board td.pv { text-align: left; }

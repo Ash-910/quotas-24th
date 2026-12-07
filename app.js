@@ -15,6 +15,7 @@ const state = {
   activities: [],     // [{key,label,quota,sort}]
   profiles: [],       // chef only: all profiles
   entries: [],        // own entries (member) or all entries (chef)
+  proofs: [],         // proof screenshots metadata, same visibility as entries
   week: mondayISO(new Date()),
   dirty: false,
   gateError: null,
@@ -55,6 +56,8 @@ const ICONS = {
   alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
   crown: '<path d="M11.56 3.27a.5.5 0 0 1 .88 0l2.95 5.6a1 1 0 0 0 1.52.29l4.27-3.66a.5.5 0 0 1 .82.52l-2.83 10.24a1 1 0 0 1-.96.74H5.79a1 1 0 0 1-.96-.74L2 5.98a.5.5 0 0 1 .82-.52l4.27 3.66a1 1 0 0 0 1.52-.29z"/><path d="M5 21h14"/>',
   dice: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 8h.01"/><path d="M16 16h.01"/><path d="M12 12h.01"/>',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
   power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
 };
 function icon(name) {
@@ -202,13 +205,18 @@ async function loadAll() {
   if (!me || !me.active) throw new Error("Ce compte n'a pas accès. Demande au chef.");
   if (e2) throw e2;
   state.me = me; state.activities = acts;
-  await reloadEntries();
+  await Promise.all([reloadEntries(), reloadProofs()]);
   if (me.role === "chef") await reloadProfiles();
 }
 async function reloadEntries() {
   const { data, error } = await sb.from("entries").select("*").order("week_start", { ascending: false });
   if (error) throw error;
   state.entries = data;
+}
+async function reloadProofs() {
+  const { data, error } = await sb.from("proofs").select("*").order("created_at");
+  if (error) throw error;
+  state.proofs = data;
 }
 async function reloadProfiles() {
   const { data, error } = await sb.from("profiles").select("*").order("display_name");
@@ -217,8 +225,9 @@ async function reloadProfiles() {
 }
 function entryOf(memberId, week) { return state.entries.find((e) => e.member_id === memberId && e.week_start === week); }
 function entriesOf(memberId) { return state.entries.filter((e) => e.member_id === memberId); }
-// Everyone who owes quotas: members and co-chefs. Only the founding chef is left out.
-function members() { return state.profiles.filter((p) => !p.is_owner); }
+// Everyone owes quotas, chefs included.
+function members() { return state.profiles; }
+function proofsOf(memberId, week) { return state.proofs.filter((p) => p.member_id === memberId && p.week_start === week); }
 
 /* ------------------------------------------------------------------ gate */
 
@@ -277,7 +286,7 @@ async function renderGate() {
 
 function shell(active, content) {
   const chef = state.me.role === "chef";
-  const tabs = chef ? [["semaine", "Semaine"], ["classement", "Classement"], ["membres", "Membres"], ["quotas", "Quotas"]] : [];
+  const tabs = chef ? [["semaine", "Semaine"], ["moi", "Ma fiche"], ["classement", "Classement"], ["membres", "Membres"], ["quotas", "Quotas"]] : [];
   return h("div", null,
     h("header", { class: "topbar" },
       h("a", { class: "brand", href: chef ? "#/semaine" : "#/" }, h("i"), h("b", null, GANG_TAG, h("span", null, GANG_NAME))),
@@ -300,8 +309,8 @@ function weekbar(onChange, { maxWeek = thisWeek() } = {}) {
 
 /* ------------------------------------------------------------------ sheet (member view + chef detail) */
 
-function renderSheet(member, { asChef }) {
-  const rerender = () => renderSheet(member, { asChef });
+function renderSheet(member, { asChef, own = false }) {
+  const rerender = () => renderSheet(member, { asChef, own });
   const entry = entryOf(member.id, state.week);
   const locked = !!entry?.locked;
   const cur = thisWeek();
@@ -352,7 +361,7 @@ function renderSheet(member, { asChef }) {
   const extraBox = h("section", { class: "extra", hidden: true, "aria-label": "Extra de la semaine" },
     h("div", { class: "extra-head" },
       h("h2", { class: "display" }, "Extra"),
-      h("span", { class: "hint" }, asChef ? "Ce que le membre a fait en plus du quota." : "Ce que t'as fait en plus du quota. Le chef le voit.")),
+      h("span", { class: "hint" }, asChef && !own ? "Ce que le membre a fait en plus du quota." : "Ce que t'as fait en plus du quota. Le chef le voit.")),
     surplusEl,
     h("label", { class: "field" }, h("span", null, "En plus, cette semaine"), extraTa, countEl));
   const extraBtn = h("button", {
@@ -407,7 +416,7 @@ function renderSheet(member, { asChef }) {
   let lockNote = null;
   if (!asChef && locked) lockNote = h("div", { class: "notice" }, icon("lock"), "Semaine verrouillée par le chef. Pour corriger, vois avec lui.");
   else if (!asChef && !inWindow) lockNote = h("div", { class: "notice" }, icon("lock"), state.week > cur ? "Cette semaine n'a pas encore commencé." : "Trop ancienne : tu peux remplir la semaine en cours et les 2 d'avant.");
-  else if (!entry && canEdit) lockNote = h("p", { class: "hint", style: "margin:14px 0 0" }, asChef ? "Ce membre n'a rien enregistré cette semaine. Tu peux remplir à sa place." : "Tape tes chiffres de la semaine, puis enregistre. Tu peux revenir les modifier jusqu'à ce que le chef verrouille.");
+  else if (!entry && canEdit) lockNote = h("p", { class: "hint", style: "margin:14px 0 0" }, asChef && !own ? "Ce membre n'a rien enregistré cette semaine. Tu peux remplir à sa place." : "Tape tes chiffres de la semaine, puis enregistre. Tu peux revenir les modifier jusqu'à ce que le chef verrouille.");
 
   const lockBtn = asChef ? h("button", {
     class: "btn ghost", type: "button",
@@ -450,21 +459,192 @@ function renderSheet(member, { asChef }) {
   const head = h("div", { class: "sheet-head" },
     h("div", null,
       h("h1", { class: "display" }, member.display_name),
-      h("div", { class: "handle" }, `@${member.username}`, asChef ? " · fiche vue par le chef" : "")),
+      h("div", { class: "handle" }, `@${member.username}`, asChef && !own ? " · fiche vue par le chef" : "")),
     h("div", { class: "score" }, stampSlot, pctEl));
 
   const content = h("div", null,
     h("div", { class: "page-head" },
-      asChef ? h("a", { href: "#/semaine", class: "btn ghost sm", onclick: (e) => { if (!confirmLeave()) e.preventDefault(); } }, icon("left"), "Toute la semaine") : h("span"),
+      asChef && !own ? h("a", { href: "#/semaine", class: "btn ghost sm", onclick: (e) => { if (!confirmLeave()) e.preventDefault(); } }, icon("left"), "Toute la semaine") : h("span"),
       weekbar(rerender)),
     h("div", { class: "sheet" },
       h("section", null, head, tape,
         extraBtn, extraBox,
+        proofSection(member, state.week, { canEdit, asChef: asChef && !own }),
         lockNote, alertBox,
         h("div", { class: "savebar" }, saveState, h("div", { class: "actions" }, lockBtn, saveBtn))),
       side));
-  app.replaceChildren(shell(asChef ? "semaine" : "", content));
+  app.replaceChildren(shell(own ? "moi" : asChef ? "semaine" : "", content));
   refresh();
+}
+
+/* ------------------------------------------------------------------ proofs (screenshots) */
+
+const PROOF_BUCKET = "preuves";
+const urlCache = new Map(); // path -> { url, exp }
+let pasteHandler = null;
+
+async function proofUrls(list) {
+  const now = Date.now();
+  const need = list.filter((p) => !p.demoUrl && !(urlCache.get(p.path)?.exp > now + 60e3)).map((p) => p.path);
+  if (need.length) {
+    const { data, error } = await sb.storage.from(PROOF_BUCKET).createSignedUrls(need, 3600);
+    if (error) throw error;
+    for (const d of data || []) if (d.signedUrl) urlCache.set(d.path, { url: d.signedUrl, exp: now + 3600e3 });
+  }
+  return (p) => p.demoUrl || urlCache.get(p.path)?.url || "";
+}
+
+// Shrinks a screenshot to 1600 px max, WebP (JPEG fallback). A 4K PNG goes from ~8 MB to ~200 KB.
+async function shrinkImage(file) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.();
+  let blob = await new Promise((r) => c.toBlob(r, "image/webp", 0.82));
+  if (blob && blob.type === "image/webp") return { blob, type: "image/webp", ext: "webp" };
+  blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+  return { blob, type: "image/jpeg", ext: "jpg" };
+}
+
+function proofLabel(p) { return p.activity ? (SHORT[p.activity] || p.activity) : "Général"; }
+
+function proofSection(member, week, { canEdit, asChef }) {
+  const box = h("section", { class: "proofs", "aria-label": "Preuves de la semaine" });
+  const err = h("div", { class: "notice error", role: "alert", hidden: true });
+  const showErr = (m) => { err.replaceChildren(icon("alert"), m); err.hidden = false; };
+  let busy = 0;
+
+  const actSel = h("select", { class: "input", "aria-label": "C'est une preuve pour" },
+    h("option", { value: "" }, "Général"),
+    state.activities.map((a) => h("option", { value: a.key }, a.label)));
+  const fileIn = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp", multiple: true, hidden: true,
+    onchange: () => { addFiles([...fileIn.files]); fileIn.value = ""; } });
+  const addBtn = h("button", { class: "btn ghost", type: "button", onclick: () => fileIn.click() }, icon("upload"), "Ajouter des captures");
+  const grid = h("ul", { class: "proof-grid" });
+
+  async function addFiles(files) {
+    err.hidden = true;
+    const imgs = files.filter((f) => /^image\//.test(f.type));
+    if (!imgs.length) return showErr("Ce fichier n'est pas une image.");
+    const room = 40 - proofsOf(member.id, week).length;
+    if (room <= 0) return showErr("Maximum 40 preuves par semaine.");
+    const batch = imgs.slice(0, Math.min(10, room));
+    const activity = actSel.value || null;
+    busy += batch.length; draw();
+    let ok = 0;
+    for (const f of batch) {
+      try {
+        const { blob, type, ext } = await shrinkImage(f);
+        const path = `${member.id}/${week}/${crypto.randomUUID()}.${ext}`;
+        if (DEMO) {
+          state.proofs.push({ id: path, member_id: member.id, week_start: week, activity, path, created_at: new Date().toISOString(), demoUrl: URL.createObjectURL(blob) });
+        } else {
+          const up = await sb.storage.from(PROOF_BUCKET).upload(path, blob, { contentType: type, upsert: false });
+          if (up.error) throw up.error;
+          const { error } = await sb.from("proofs").insert({ member_id: member.id, week_start: week, activity, path });
+          if (error) { await sb.storage.from(PROOF_BUCKET).remove([path]); throw error; }
+        }
+        ok++;
+      } catch (e) { showErr(errorText(e)); }
+      busy--;
+    }
+    if (!DEMO) { try { await reloadProofs(); } catch (e) { showErr(errorText(e)); } }
+    draw();
+    if (ok) toast(ok > 1 ? `${ok} preuves ajoutées` : "Preuve ajoutée");
+    if (imgs.length > batch.length) showErr(`Seulement ${batch.length} images ajoutées d'un coup. Ajoute le reste ensuite.`);
+  }
+
+  async function removeProof(p) {
+    if (!confirm("Supprimer cette preuve ?")) return false;
+    if (DEMO) { state.proofs = state.proofs.filter((x) => x !== p); }
+    else {
+      const { error } = await sb.from("proofs").delete().eq("id", p.id);
+      if (error) { showErr(errorText(error)); return false; }
+      await sb.storage.from(PROOF_BUCKET).remove([p.path]);
+      await reloadProofs();
+    }
+    toast("Preuve supprimée"); draw(); return true;
+  }
+
+  function openViewer(list, start, urlOf) {
+    let i = start;
+    const img = h("img", { alt: "" });
+    const info = h("span");
+    const count = h("b");
+    const dlg = h("dialog", { class: "lightbox", "aria-label": "Preuve" });
+    const show = () => {
+      const p = list[i];
+      img.src = urlOf(p); img.alt = `Preuve ${i + 1} sur ${list.length} · ${proofLabel(p)}`;
+      count.textContent = `${i + 1} / ${list.length}`;
+      info.textContent = `${proofLabel(p)} · ajoutée le ${fmtShort.format(new Date(p.created_at))} à ${fmtTime.format(new Date(p.created_at))}`;
+    };
+    const go = (d) => { i = (i + d + list.length) % list.length; show(); };
+    const close = () => dlg.close();
+    dlg.addEventListener("close", () => dlg.remove());
+    dlg.addEventListener("keydown", (e) => { if (e.key === "ArrowLeft") go(-1); if (e.key === "ArrowRight") go(1); });
+    dlg.addEventListener("click", (e) => { if (e.target === dlg || e.target.classList.contains("lb-stage")) close(); });
+    const many = list.length > 1;
+    dlg.append(h("div", { class: "lb" },
+      h("div", { class: "lb-top" }, count, info,
+        h("div", { class: "sp" },
+          h("a", { class: "lb-btn", href: "#", onclick: (e) => { e.preventDefault(); window.open(urlOf(list[i]), "_blank", "noopener"); } }, "Ouvrir en grand"),
+          canEdit ? h("button", { class: "lb-btn danger", type: "button", onclick: async () => { if (await removeProof(list[i])) close(); } }, icon("trash"), "Supprimer") : null,
+          h("button", { class: "lb-btn", type: "button", "aria-label": "Fermer", onclick: close }, icon("x")))),
+      h("div", { class: "lb-stage" },
+        many ? h("button", { class: "lb-btn nav", type: "button", "aria-label": "Précédente", onclick: () => go(-1) }, icon("left")) : h("span"),
+        img,
+        many ? h("button", { class: "lb-btn nav", type: "button", "aria-label": "Suivante", onclick: () => go(1) }, icon("right")) : h("span"))));
+    document.body.append(dlg);
+    show(); dlg.showModal();
+  }
+
+  async function draw() {
+    const list = proofsOf(member.id, week);
+    const items = [];
+    for (let n = 0; n < busy; n++) items.push(h("li", { class: "up" }, h("span", { class: "spin" }), "Envoi…"));
+    grid.replaceChildren(...items);
+    countEl.textContent = list.length ? `${list.length} capture${list.length > 1 ? "s" : ""}` : "";
+    if (!list.length && !busy) { grid.append(h("li", { class: "none" }, canEdit ? "Aucune preuve pour cette semaine. Ajoute tes captures d'écran." : "Aucune preuve pour cette semaine.")); return; }
+    let urlOf;
+    try { urlOf = await proofUrls(list); } catch (e) { showErr(errorText(e)); return; }
+    grid.append(...list.map((p, idx) => h("li", null,
+      h("button", { type: "button", "aria-label": `Voir la preuve ${idx + 1} · ${proofLabel(p)}`, onclick: () => openViewer(list, idx, urlOf) },
+        h("img", { src: urlOf(p), alt: "", loading: "lazy", decoding: "async" }),
+        h("span", { class: p.activity ? "tag act" : "tag" }, proofLabel(p))))));
+  }
+
+  const countEl = h("span", { class: "hint" });
+  box.append(
+    h("div", { class: "extra-head" },
+      h("h2", { class: "display" }, "Preuves"),
+      countEl),
+    h("p", { class: "hint", style: "margin:0 0 14px" }, asChef
+      ? "Les captures d'écran envoyées par le membre pour cette semaine."
+      : `Tes captures d'écran de la semaine (barils livrés, ATM, go fast…).${member.role === "chef" ? "" : " Le chef les voit."}`),
+    canEdit ? h("div", { class: "proof-tools" },
+      h("label", { class: "field" }, h("span", null, "C'est pour"), actSel),
+      addBtn, fileIn,
+      h("span", { class: "hint drop-hint" }, "ou colle une capture (Ctrl+V), ou glisse-la ici")) : null,
+    grid, err);
+
+  if (canEdit) {
+    box.addEventListener("dragover", (e) => { e.preventDefault(); box.classList.add("drag"); });
+    box.addEventListener("dragleave", (e) => { if (!box.contains(e.relatedTarget)) box.classList.remove("drag"); });
+    box.addEventListener("drop", (e) => { e.preventDefault(); box.classList.remove("drag"); addFiles([...(e.dataTransfer?.files || [])]); });
+  }
+  if (pasteHandler) document.removeEventListener("paste", pasteHandler);
+  pasteHandler = canEdit ? (e) => {
+    if (!box.isConnected) return;
+    const files = [...(e.clipboardData?.files || [])].filter((f) => /^image\//.test(f.type));
+    if (!files.length) return;
+    e.preventDefault(); addFiles(files);
+  } : null;
+  if (pasteHandler) document.addEventListener("paste", pasteHandler);
+
+  draw();
+  return box;
 }
 
 /* ------------------------------------------------------------------ chef: week board */
@@ -500,6 +680,7 @@ function renderWeek() {
       state.activities.map((a) => h("th", { scope: "col", title: a.label }, SHORT[a.key] || a.label, h("small", null, a.quota))),
       h("th", { scope: "col" }, "Progression"),
       h("th", { scope: "col", style: "text-align:left" }, "Extra"),
+      h("th", { scope: "col", style: "text-align:left" }, "Preuves"),
       h("th", { scope: "col", style: "text-align:left" }, "Statut"),
       h("th", { scope: "col" }, h("span", { class: "sr" }, "Verrou")))),
     h("tbody", null, rowsData.map(({ m, e, ev }) => {
@@ -528,6 +709,7 @@ function renderWeek() {
         h("td", { class: "ex" }, hasExtra(e)
           ? h("span", { class: "chip-extra", title: [surplusOf(e).join(" · "), (e.extra || "").trim()].filter(Boolean).join("\n") }, icon("plus"), "Extra")
           : null),
+        h("td", { class: "pv" }, (() => { const n = proofsOf(m.id, state.week).length; return n ? h("span", { class: "chip-proof", title: `${n} capture${n > 1 ? "s" : ""}` }, icon("image"), n) : h("span", { class: "none" }, "—"); })()),
         h("td", { class: "st" }, stamp(ev, false)),
         h("td", { class: "lk" }, lockBtn));
     })));
@@ -738,6 +920,7 @@ function route() {
     const m = state.profiles.find((p) => p.id === id);
     if (m) return renderSheet(m, { asChef: true });
   }
+  if (page === "moi") return renderSheet(state.me, { asChef: true, own: true });
   if (page === "classement") return renderRanking();
   if (page === "membres") return renderMembers();
   if (page === "quotas") return renderQuotas();
@@ -782,6 +965,11 @@ function demoData(role) {
       e.extra = (i + w) % 5 === 0 ? "Aidé sur un go fast en plus, 2 caisses d'armes livrées au QG." : "";
       state.entries.push(e);
     }
+  });
+  const demoImg = (label, hue) => "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='900'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='hsl(${hue},30%,22%)'/><stop offset='1' stop-color='hsl(${hue + 40},25%,10%)'/></linearGradient></defs><rect width='1600' height='900' fill='url(#g)'/><rect x='60' y='720' width='520' height='110' fill='rgba(0,0,0,.55)'/><text x='90' y='792' font-family='Arial' font-weight='700' font-size='56' fill='#fff'>${label}</text></svg>`);
+  state.proofs = [];
+  [["barils", "+40 barils livrés", 200], ["atm", "ATM percé", 20], [null, "Go fast terminé", 120], ["pochons", "Vente pochons", 280]].forEach(([act, label, hue], j) => {
+    for (const mid of ["m0", "m2", "m5"]) state.proofs.push({ id: `p${mid}${j}`, member_id: mid, week_start: thisWeek(), activity: act, path: `${mid}/${j}`, created_at: new Date().toISOString(), demoUrl: demoImg(label, hue) });
   });
   state.session = { user: { id: role === "chef" ? "chef" : "m0" } };
   state.me = state.profiles.find((p) => p.id === state.session.user.id);
