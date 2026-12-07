@@ -1,5 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { SUPABASE_URL, SUPABASE_KEY, EMAIL_DOMAIN, GANG_TAG, GANG_NAME, GANG_LOGO, GATE_IMAGE, GANG_MOTTO } from "./config.js?v=4";
+import { SUPABASE_URL, SUPABASE_KEY, EMAIL_DOMAIN, GANG_TAG, GANG_NAME, GANG_LOGO, GATE_IMAGE, GANG_MOTTO } from "./config.js?v=5";
 document.title = `${GANG_TAG} ${GANG_NAME} · Quotas`;
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {

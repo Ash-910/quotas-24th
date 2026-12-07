@@ -13,4 +13,4 @@ export const GANG_MOTTO = "Family · Respect · Power";
 // GANG_LOGO: square logo shown in the header and on the login screen (empty = the "24" badge).
 // GATE_IMAGE: gang artwork shown on the login screen in place of the big name (empty = the name in big letters).
 export const GANG_LOGO = "";
-export const GATE_IMAGE = "";
+export const GATE_IMAGE = "logo.webp";
