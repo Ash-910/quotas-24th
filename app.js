@@ -1,5 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { SUPABASE_URL, SUPABASE_KEY, EMAIL_DOMAIN, GANG_TAG, GANG_NAME, GANG_LOGO, GATE_IMAGE, GANG_MOTTO } from "./config.js?v=8";
+import { SUPABASE_URL, SUPABASE_KEY, EMAIL_DOMAIN, GANG_TAG, GANG_NAME, GANG_LOGO, GATE_IMAGE, GANG_MOTTO } from "./config.js?v=9";
 document.title = `${GANG_TAG} ${GANG_NAME} · Quotas`;
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -67,6 +67,10 @@ const ICONS = {
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   sliders: '<path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/>',
   power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+  box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  up: '<path d="m18 15-6-6-6 6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
 };
 function icon(name) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -353,7 +357,7 @@ async function renderGate() {
 
 function shell(active, content) {
   const chef = state.me.role === "chef";
-  const tabs = chef ? [["semaine", "Semaine", "calendar"], ["moi", "Ma fiche", "user"], ["classement", "Classement", "trophy"], ["membres", "Membres", "users"], ["quotas", "Quotas", "sliders"]] : [];
+  const tabs = chef ? [["semaine", "Semaine", "calendar"], ["moi", "Ma fiche", "user"], ["classement", "Classement", "trophy"], ["membres", "Membres", "users"], ["quotas", "Quotas", "sliders"], ["coffre", "Coffre", "box"]] : [];
   document.body.classList.toggle("has-nav", chef);
   return h("div", null,
     h("header", { class: "topbar" },
@@ -1025,6 +1029,12 @@ function route() {
   if (page === "classement") return renderRanking();
   if (page === "membres") return renderMembers();
   if (page === "quotas") return renderQuotas();
+  if (page === "coffre") {
+    const sub = (location.hash || "").split("/").slice(2).join("/");
+    return import("./chest.js?v=9")
+      .then((m) => m.renderChest({ h, icon, shell, sb, toast, setBusy, errorText, app, DEMO }, sub))
+      .catch((e) => app.replaceChildren(shell("coffre", h("div", { class: "notice error" }, errorText(e)))));
+  }
   if (page !== "semaine") { history.replaceState(null, "", "#/semaine"); }
   return renderWeek();
 }
