@@ -1,5 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { SUPABASE_URL, SUPABASE_KEY, EMAIL_DOMAIN, GANG_TAG, GANG_NAME, GANG_LOGO, GATE_IMAGE, GANG_MOTTO } from "./config.js?v=10";
+import { SUPABASE_URL, SUPABASE_KEY, EMAIL_DOMAIN, GANG_TAG, GANG_NAME, GANG_LOGO, GATE_IMAGE, GANG_MOTTO } from "./config.js?v=11";
 document.title = `${GANG_TAG} ${GANG_NAME} · Quotas`;
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -1031,7 +1031,7 @@ function route() {
   if (page === "quotas") return renderQuotas();
   if (page === "coffre") {
     const sub = (location.hash || "").split("/").slice(2).join("/");
-    return import("./chest.js?v=10")
+    return import("./chest.js?v=11")
       .then((m) => m.renderChest({ h, icon, shell, sb, toast, setBusy, errorText, app, DEMO }, sub))
       .catch((e) => app.replaceChildren(shell("coffre", h("div", { class: "notice error" }, errorText(e)))));
   }
@@ -1098,3 +1098,18 @@ sb.auth.onAuthStateChange((event, session) => {
     setTimeout(() => boot(session), 0);
   }
 });
+
+// GitHub Pages lets browsers keep index.html for 10 minutes. Check for a newer
+// version when the tab comes back and every 5 minutes; reload when nothing is being typed.
+const APP_VERSION = (document.querySelector('script[src*="app.js?v="]')?.getAttribute("src").match(/v=(\d+)/) || [])[1];
+async function checkUpdate() {
+  if (DEMO || !APP_VERSION) return;
+  try {
+    const html = await (await fetch(`./index.html?check=${Date.now()}`, { cache: "no-store" })).text();
+    const live = (html.match(/app\.js\?v=(\d+)/) || [])[1];
+    const busy = state.dirty || document.activeElement?.matches?.("input, textarea, select") || document.querySelector(".c-paste")?.value;
+    if (live && live !== APP_VERSION && !busy) location.reload();
+  } catch { /* offline: try again later */ }
+}
+setInterval(checkUpdate, 5 * 60e3);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });

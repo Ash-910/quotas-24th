@@ -1,10 +1,10 @@
 // "Coffre — Dépôts & Sorties": who puts what in the gang chest and who takes it out,
 // from the Discord "VIZU | Chest Logs" channel pasted by a chef. Chefs only (RLS).
-import { parseChestLogs, withOccurrenceUids } from "./chest-parser.js?v=10";
+import { parseChestLogs, withOccurrenceUids } from "./chest-parser.js?v=11";
 import {
   DEFAULT_CHEST_SETTINGS, normSettings, isCash, isAmmo, sortEvents, objectChains, outstanding,
   memberStats, groupedWithdrawals, cashTimeline, keyFigures, toCSV, playersIndex,
-} from "./chest-core.js?v=10";
+} from "./chest-core.js?v=11";
 
 const chest = {
   loaded: false, loading: null, events: [], settings: normSettings(DEFAULT_CHEST_SETTINGS),
