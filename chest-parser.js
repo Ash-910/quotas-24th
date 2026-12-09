@@ -19,9 +19,9 @@ const DAYS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "sa
 function clean(text) {
   return String(text ?? "")
     .replace(/\r\n?/g, "\n")
-    .replace(/[   ]/g, " ")
-    .replace(/[‘’ʼ]/g, "'")
-    .replace(/[​-‍﻿]/g, "");
+    .replace(/[\u00a0\u2007\u202f]/g, " ")
+    .replace(/[\u2018\u2019\u02bc]/g, "'")
+    .replace(/[\u200b-\u200d\ufeff]/g, "");
 }
 
 const stripTicks = (v) => v.trim().replace(/^`+|`+$/g, "").trim();
@@ -76,9 +76,14 @@ function parseBlock(lines, referenceDate) {
     if (f) { footer = f[1].trim(); continue; }
     if (/Chest\s*Logs\s*APP/i.test(line)) continue;              // Discord post header (time of the post, not of the action)
     if (/^\d+\.\s*$/.test(line)) continue;                          // "12." list numbers
-    const act = line.match(/^(.+?)\s+a\s+(ajouté|ajoute|retiré|retire)\s*:?\s*$/i);
-    if (act) { ev.action = /^aj/i.test(act[2]) ? "depot" : "sortie"; ev.acteur = act[1].trim(); continue; }
-    const sum = line.match(/^`?(.+?)\s+x(\d+)`?\s+dans le coffre\s*#?\s*(\S+)/i);
+    let rest = line;
+    const act = line.match(/^(.+?)\s+a\s+(ajouté|ajoute|retiré|retire)\s*:?\s*(.*)$/i);
+    if (act) {
+      ev.action = /^aj/i.test(act[2]) ? "depot" : "sortie"; ev.acteur = act[1].trim();
+      rest = act[3].trim();                                       // the item can follow on the same line
+      if (!rest) continue;
+    }
+    const sum = rest.match(/^`?(.+?)\s+x(\d+)`?\s+dans le coffre\s*#?\s*(\S+)/i);
     if (sum) { summaryQty = Number(sum[2]); summaryCoffre = sum[3].replace(/`/g, ""); continue; }
     const head = line.replace(/^[^\p{L}]+/u, "").toLowerCase();
     if (head === "joueur") { section = "joueur"; continue; }
@@ -86,7 +91,7 @@ function parseBlock(lines, referenceDate) {
     if (head === "coffre") { section = "coffre"; continue; }
     const kv = line.match(/^([^:]+?)\s*:\s?(.*)$/);
     if (!kv) continue;
-    const key = kv[1].trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    const key = kv[1].trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     const val = kv[2];
     if (section === "joueur") {
       if (key === "nom") ev.joueur.nomRP = val.trim();

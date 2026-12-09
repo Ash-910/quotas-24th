@@ -1,5 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { SUPABASE_URL, SUPABASE_KEY, EMAIL_DOMAIN, GANG_TAG, GANG_NAME, GANG_LOGO, GATE_IMAGE, GANG_MOTTO } from "./config.js?v=9";
+import { SUPABASE_URL, SUPABASE_KEY, EMAIL_DOMAIN, GANG_TAG, GANG_NAME, GANG_LOGO, GATE_IMAGE, GANG_MOTTO } from "./config.js?v=10";
 document.title = `${GANG_TAG} ${GANG_NAME} · Quotas`;
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -1031,7 +1031,7 @@ function route() {
   if (page === "quotas") return renderQuotas();
   if (page === "coffre") {
     const sub = (location.hash || "").split("/").slice(2).join("/");
-    return import("./chest.js?v=9")
+    return import("./chest.js?v=10")
       .then((m) => m.renderChest({ h, icon, shell, sb, toast, setBusy, errorText, app, DEMO }, sub))
       .catch((e) => app.replaceChildren(shell("coffre", h("div", { class: "notice error" }, errorText(e)))));
   }

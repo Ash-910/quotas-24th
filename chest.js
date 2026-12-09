@@ -1,10 +1,10 @@
 // "Coffre — Dépôts & Sorties": who puts what in the gang chest and who takes it out,
 // from the Discord "VIZU | Chest Logs" channel pasted by a chef. Chefs only (RLS).
-import { parseChestLogs, withOccurrenceUids } from "./chest-parser.js?v=9";
+import { parseChestLogs, withOccurrenceUids } from "./chest-parser.js?v=10";
 import {
   DEFAULT_CHEST_SETTINGS, normSettings, isCash, isAmmo, sortEvents, objectChains, outstanding,
   memberStats, groupedWithdrawals, cashTimeline, keyFigures, toCSV, playersIndex,
-} from "./chest-core.js?v=9";
+} from "./chest-core.js?v=10";
 
 const chest = {
   loaded: false, loading: null, events: [], settings: normSettings(DEFAULT_CHEST_SETTINGS),
@@ -12,6 +12,10 @@ const chest = {
   journal: { member: "", action: "", cat: "", item: "", q: "", limit: 200 },
   sort: { key: "dehors", dir: -1 },
   lastImport: null,
+  bot: null,          // bot status (never the token)
+  unparsed: [],       // channel messages the bot could not read
+  loadedAt: 0,
+  timer: null,
 };
 
 let ctx; // { h, icon, shell, sb, toast, setBusy, errorText, app, DEMO }
@@ -57,8 +61,10 @@ async function loadChest() {
     if (!chest.loaded) {
       const { events } = parseChestLogs(demoText(), new Date());
       chest.events = withOccurrenceUids(events).map((e) => ({ ...e, importeLe: new Date().toISOString() }));
+      chest.bot = { has_token: true, channel_id: "1300000000000000000", enabled: true, last_sync_at: new Date(Date.now() - 70e3).toISOString(), last_added: 3, last_error: null, since: null };
       chest.loaded = true;
     }
+    chest.loadedAt = Date.now();
     return;
   }
   const all = [];
@@ -72,7 +78,41 @@ async function loadChest() {
   const { data: st, error: e2 } = await ctx.sb.from("chest_settings").select("settings").eq("id", 1).maybeSingle();
   if (e2) throw e2;
   chest.settings = normSettings({ ...DEFAULT_CHEST_SETTINGS, ...(st?.settings || {}) });
+  await loadBot();
   chest.loaded = true;
+  chest.loadedAt = Date.now();
+}
+
+async function loadBot() {
+  if (ctx.DEMO) return;
+  const [{ data: bot, error: e1 }, { data: bad, error: e2 }] = await Promise.all([
+    ctx.sb.rpc("chest_bot_status"),
+    ctx.sb.from("chest_unparsed").select("*").order("posted_at", { ascending: false }).limit(50),
+  ]);
+  if (e1) throw e1;
+  if (e2) throw e2;
+  chest.bot = bot || {};
+  chest.unparsed = bad || [];
+}
+
+async function readNow() {
+  if (ctx.DEMO) { chest.bot = { ...chest.bot, last_sync_at: new Date().toISOString(), last_added: 0 }; return { added: 0, linked: 0, unread: 0 }; }
+  const { data, error } = await ctx.sb.functions.invoke("chest-sync", { body: {} });
+  if (error) {
+    let msg = error.message;
+    try { const j = await error.context.json(); msg = j.error || msg; } catch { /* keep the generic message */ }
+    throw new Error(msg);
+  }
+  if (!data?.ok) throw new Error(data?.error || "La lecture a échoué.");
+  await loadChest();
+  return data;
+}
+
+async function saveBot({ token, channel, since, enabled }) {
+  if (ctx.DEMO) { chest.bot = { ...chest.bot, channel_id: channel, since: since || null, enabled, has_token: chest.bot.has_token || !!token }; return; }
+  const { error } = await ctx.sb.rpc("chest_bot_save", { p_token: token || null, p_channel: channel || null, p_since: since || null, p_enabled: enabled });
+  if (error) throw error;
+  await loadBot();
 }
 
 async function importText(text, refDay) {
@@ -384,8 +424,102 @@ export async function renderChest(c, sub) {
     chest.loading = null;
   }
   const [kind, id] = (sub || "").split("/");
-  if (kind === "membre" && id) return renderMember(decodeURIComponent(id));
-  renderMain();
+  if (kind === "membre" && id) renderMember(decodeURIComponent(id));
+  else renderMain();
+  if (Date.now() - chest.loadedAt > 30e3) refresh();
+  clearInterval(chest.timer);
+  chest.timer = setInterval(() => { if (!location.hash.startsWith("#/coffre")) { clearInterval(chest.timer); return; } refresh(); }, 60e3);
+}
+
+// Re-reads the data and redraws only when something changed and nobody is typing.
+async function refresh() {
+  const before = `${chest.events.length}|${chest.bot?.last_sync_at}|${chest.unparsed.length}`;
+  try { await loadChest(); } catch { return; }
+  const after = `${chest.events.length}|${chest.bot?.last_sync_at}|${chest.unparsed.length}`;
+  const busy = document.activeElement?.matches?.("input, textarea, select") || document.querySelector(".c-paste")?.value;
+  if (before === after || busy || !location.hash.startsWith("#/coffre")) return;
+  const y = scrollY;
+  const [, , kind, id] = location.hash.split("/");
+  if (kind === "membre" && id) renderMember(decodeURIComponent(id)); else renderMain();
+  scrollTo(0, y);
+}
+
+function ago(iso) {
+  if (!iso) return "jamais";
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  return m < 1 ? "à l'instant" : `il y a ${fmtDur(m * 60000)}`;
+}
+
+function botLine() {
+  const { h } = ctx;
+  const b = chest.bot || {};
+  const ready = b.has_token && b.channel_id;
+  const state = !ready ? ["off", "Lecture auto pas réglée"] : b.last_error ? ["err", "Lecture auto en erreur"] : !b.enabled ? ["off", "Lecture auto coupée"] : ["on", `Lecture auto · ${ago(b.last_sync_at)}`];
+  return h("a", { class: `c-botline ${state[0]}`, href: "#c-bot", onclick: (e) => { e.preventDefault(); document.getElementById("c-bot")?.scrollIntoView({ behavior: "smooth" }); } },
+    h("i"), state[1]);
+}
+
+function botPanel(rerender) {
+  const { h, icon, toast, setBusy, errorText } = ctx;
+  const b = chest.bot || {};
+  const token = h("input", { class: "input", type: "password", autocomplete: "off", spellcheck: "false", placeholder: b.has_token ? "Enregistré. Laisse vide pour le garder." : "Colle le token du bot" });
+  const channel = h("input", { class: "input", inputmode: "numeric", value: b.channel_id || "", placeholder: "ex. 1301234567890123456" });
+  const since = h("input", { class: "input", type: "date", value: b.since || "" });
+  const on = h("input", { type: "checkbox", checked: b.enabled !== false });
+  const err = h("div", { class: "notice error", hidden: true });
+  const save = h("button", { class: "btn", type: "submit" }, "Enregistrer");
+  const now = h("button", { class: "btn ghost", type: "button", disabled: !(b.has_token && b.channel_id) }, icon("download"), "Lire maintenant");
+  now.addEventListener("click", async () => {
+    err.hidden = true; setBusy(now, true);
+    try {
+      const r = await readNow();
+      toast(`${r.added} nouveau${r.added > 1 ? "x" : ""} mouvement${r.added > 1 ? "s" : ""}${r.unread ? `, ${r.unread} message${r.unread > 1 ? "s" : ""} illisible${r.unread > 1 ? "s" : ""}` : ""}`);
+      rerender();
+    } catch (e) { setBusy(now, false); try { await loadBot(); } catch { /* keep the old status */ } err.replaceChildren(errorText(e)); err.hidden = false; }
+  });
+  const status = !(b.has_token && b.channel_id)
+    ? h("p", { class: "hint" }, "Pas encore réglé. Suis les 4 étapes, puis enregistre.")
+    : h("dl", { class: "c-botstat" },
+      h("div", null, h("dt", null, "Dernière lecture"), h("dd", null, ago(b.last_sync_at))),
+      h("div", null, h("dt", null, "Ajoutés à la dernière lecture"), h("dd", null, b.last_added ?? "—")),
+      h("div", null, h("dt", null, "État"), h("dd", { class: b.last_error ? "bad" : "" }, b.last_error || (b.enabled === false ? "Coupée" : "Lit le salon toutes les 2 min"))));
+  const bad = chest.unparsed.length ? h("div", { class: "c-unparsed" },
+    h("h3", { class: "c-sub" }, "Messages du salon non reconnus", h("span", null, chest.unparsed.length)),
+    chest.unparsed.slice(0, 10).map((u) => h("details", { class: "c-bad" },
+      h("summary", null, `${u.posted_at ? fmtWhen(u.posted_at) : ""} · ${u.reason}`), h("pre", null, u.raw))),
+    h("button", { class: "btn ghost sm", type: "button", onclick: async (ev) => {
+      if (!confirm("Effacer la liste des messages non reconnus ?")) return;
+      setBusy(ev.currentTarget, true);
+      if (!ctx.DEMO) { const { error } = await ctx.sb.from("chest_unparsed").delete().neq("msg_id", ""); if (error) { setBusy(ev.currentTarget, false); alert(errorText(error)); return; } }
+      chest.unparsed = []; rerender();
+    } }, "Effacer la liste")) : null;
+  return h("section", { id: "c-bot", class: "c-sec" },
+    h("h2", { class: "display" }, "Lecture automatique"),
+    h("p", { class: "hint" }, "Le bot du gang lit le salon des logs du coffre toutes les 2 minutes. Plus besoin de coller les messages."),
+    h("div", { class: "c-bot" },
+      h("form", { class: "panel c-botform", novalidate: true, autocomplete: "off",
+        onsubmit: async (ev) => {
+          ev.preventDefault(); err.hidden = true;
+          const ch = channel.value.trim();
+          if (!/^\d{15,22}$/.test(ch)) { err.replaceChildren("L'ID du salon, c'est seulement des chiffres (clic droit sur le salon > Copier l'identifiant)."); err.hidden = false; return; }
+          if (!b.has_token && !token.value.trim()) { err.replaceChildren("Colle le token du bot."); err.hidden = false; return; }
+          setBusy(save, true);
+          try { await saveBot({ token: token.value.trim(), channel: ch, since: since.value, enabled: on.checked }); toast("Bot enregistré"); rerender(); }
+          catch (e) { setBusy(save, false); err.replaceChildren(errorText(e)); err.hidden = false; }
+        } },
+        status,
+        h("label", { class: "field" }, h("span", null, "Token du bot"), token, h("small", { class: "hint" }, "Gardé sur le serveur. Personne ne peut le relire, même pas un chef.")),
+        h("label", { class: "field" }, h("span", null, "ID du salon des logs"), channel),
+        h("label", { class: "field" }, h("span", null, "Lire depuis le"), since, h("small", { class: "hint" }, "Vide = les 7 derniers jours. Changer la date relit depuis cette date, sans doublons.")),
+        h("label", { class: "c-check" }, on, "Lecture automatique active"),
+        err,
+        h("div", { class: "c-row-btns" }, save, now)),
+      h("ol", { class: "panel c-steps-howto" },
+        h("li", null, h("b", null, "Crée le bot. "), "Sur discord.com/developers/applications : New Application, puis onglet Bot. Clique « Reset Token » et copie le token."),
+        h("li", null, h("b", null, "Active la lecture des messages. "), "Toujours dans l'onglet Bot, active « Message Content Intent », puis enregistre."),
+        h("li", null, h("b", null, "Invite-le sur le serveur. "), "Onglet OAuth2, URL Generator : coche « bot », puis « View Channels » et « Read Message History ». Ouvre le lien et choisis le serveur du gang."),
+        h("li", null, h("b", null, "Copie l'ID du salon. "), "Discord, Paramètres, Avancés : active le mode développeur. Clic droit sur le salon des logs du coffre, « Copier l'identifiant du salon »."))),
+    bad);
 }
 
 function renderMain(opts = {}) {
@@ -414,8 +548,9 @@ function renderMain(opts = {}) {
       h("div", null, h("b", null, li.dupes), h("span", null, "doublons ignorés")),
       h("div", { class: li.errors.length ? "warn" : "" }, h("b", null, li.errors.length), h("span", null, "blocs non reconnus"))),
     li.errors.map((e, i) => h("details", { class: "c-bad", open: i < 3 }, h("summary", null, `Bloc non reconnu ${i + 1} · ${e.reason}`), h("pre", null, e.raw)))) : null;
-  const importer = h("details", { class: "c-import", open: !chest.events.length || !!li },
-    h("summary", null, icon("upload"), h("span", null, "Importer des logs Discord")),
+  const botReady = chest.bot?.has_token && chest.bot?.channel_id;
+  const importer = h("details", { class: "c-import", open: (!chest.events.length && !botReady) || !!li },
+    h("summary", null, icon("upload"), h("span", null, botReady ? "Importer à la main (secours)" : "Importer des logs Discord à la main")),
     h("form", {
       novalidate: true,
       onsubmit: async (ev) => {
@@ -436,7 +571,7 @@ function renderMain(opts = {}) {
     report);
 
   const nav = h("nav", { class: "c-nav", "aria-label": "Sections du coffre" },
-    [["c-rendre", `À rendre${out.length ? ` (${out.length})` : ""}`], ["c-membres", "Membres"], ["c-armes", "Armes"], ["c-groupees", "Sorties groupées"], ["c-cash", "Cash"], ["c-journal", "Journal"], ["c-reglages", "Réglages"]]
+    [["c-rendre", `À rendre${out.length ? ` (${out.length})` : ""}`], ["c-membres", "Membres"], ["c-armes", "Armes"], ["c-groupees", "Sorties groupées"], ["c-cash", "Cash"], ["c-journal", "Journal"], ["c-bot", "Lecture auto"], ["c-reglages", "Réglages"]]
       .map(([id, t]) => h("a", { href: `#${id}`, onclick: (e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: "smooth" }); } }, t)));
 
   const filters = h("div", { class: "c-filters c-period" },
@@ -453,7 +588,8 @@ function renderMain(opts = {}) {
   const content = h("div", { class: "chest" },
     h("div", { class: "page-head" },
       h("div", null, h("h1", { class: "display" }, "Coffre — Dépôts & Sorties"),
-        h("p", null, "Qui dépose et qui sort quoi, d'après les logs Discord. Toute arme sortie doit être redéposée, même l'arme perso.")),
+        h("p", null, "Qui dépose et qui sort quoi, d'après les logs Discord. Toute arme sortie doit être redéposée, même l'arme perso."),
+        botLine()),
       filters),
     h("div", { class: "summary" },
       h("div", null, h("b", null, fig.count), h("span", null, "événements")),
@@ -482,6 +618,7 @@ function renderMain(opts = {}) {
         h("div", null, h("h3", { class: "c-sub" }, "Cash net par membre"), cashBars(rows)),
         h("div", null, h("h3", { class: "c-sub" }, "Cash dans le coffre"), h("p", { class: "hint" }, "Calculé à partir des mouvements importés, en partant de 0."), cashLine(cashTimeline(period))))),
     h("section", { id: "c-journal", class: "c-sec" }, h("h2", { class: "display" }, "Journal complet"), journal(period, rerender)),
+    botPanel(rerender),
     h("section", { id: "c-reglages", class: "c-sec c-end" },
       settingsPanel(rerender),
       h("div", { class: "panel" },

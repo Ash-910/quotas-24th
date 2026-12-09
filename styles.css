@@ -759,3 +759,24 @@ table.board.c-journal { min-width: 1060px; }
   .c-period .input { width: 100%; }
   .c-sec > h2, .c-alert > h2 { font-size: var(--t-lg); }
 }
+
+/* chest: automatic reading by the gang's Discord bot */
+.c-botline { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; font-size: var(--t-sm); font-weight: 650; color: var(--muted); text-decoration: none; }
+.c-botline:hover { color: var(--ink); }
+.c-botline i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
+.c-botline.on i { background: var(--orange); box-shadow: 0 0 0 3px var(--orange-wash); }
+.c-botline.err { color: var(--red-ink); }
+.c-botline.err i { background: var(--red); box-shadow: 0 0 0 3px var(--red-wash); }
+.c-bot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.c-bot .panel { border: 1px solid var(--line-strong); border-radius: var(--r); padding: 20px; background: var(--paper); }
+.c-botform { display: grid; gap: 14px; }
+.c-botstat { margin: 0; display: grid; border-top: 3px solid var(--ink); }
+.c-botstat div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: var(--t-sm); }
+.c-botstat dt { color: var(--muted); }
+.c-botstat dd { margin: 0; font-weight: 700; text-align: right; }
+.c-botstat dd.bad { color: var(--red-ink); }
+.c-steps-howto { margin: 0; padding: 20px 20px 20px 40px; display: grid; gap: 12px; font-size: var(--t-sm); line-height: 1.5; background: var(--panel) !important; }
+.c-steps-howto li::marker { font-weight: 800; color: var(--orange-ink); }
+.c-unparsed { margin-top: 18px; display: grid; gap: 4px; }
+.c-unparsed .btn { justify-self: start; margin-top: 10px; }
+@media (max-width: 980px) { .c-bot { grid-template-columns: 1fr; } }
